@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="eng">
+    <head>
+        <meta charset="UTF-8">
+        <title>Quizzes</title>
+        <link rel="stylesheet" href="style.css">
+    </head>
+
+
+<body>
+<div class="container">
+<h1>Quizzes</h1>
+<div style="text-align: center; margin-bottom: 2rem;" >
+    <button class="btn btn-auto" onclick="openModal()">Create a quiz</button>
+</div>
+<div id="quiz-list" class="quiz-grid">
+    <p class="empty">Loading...</p>
+</div>
+</div>
+
+<div id="modal-overlay" class="modal-overlay hidden" onclick="closeModalOutside(event)">
+    <div class="modal">
+
+        <div class="modal-header">
+            <h2>Создать квиз</h2>
+            <button type="button" class="btn-close" onclick="closeModal()">✕</button>
+        </div>
+
+        <form id="quiz-form" class="modal-form" onsubmit="submitQuiz(event)">
+
+            <div class="form-group">
+                <label for="f-title">Название</label>
+                <input type="text" id="f-title" class="form-input" placeholder="Например: История Древнего Рима"
+                    maxlength="200">
+            </div>
+
+            <div class="form-group">
+                <label for="f-desc">Описание</label>
+                <textarea id="f-desc" class="form-input" placeholder="Краткое описание (необязательно)"
+                    maxlength="2000"></textarea>
+            </div>
+
+            <div class="form-group">
+                <label for="f-author">Автор</label>
+                <input type="text" id="f-author" class="form-input" placeholder="Твоё имя" maxlength="100">
+            </div>
+
+            <div class="questions-header">
+                <span>Вопросы</span>
+            </div>
+
+            <!-- Сюда JavaScript добавляет карточки вопросов -->
+            <div id="questions-container"></div>
+
+            <button type="button" class="btn-add-question" onclick="addQuestion()">
+                + Добавить вопрос
+            </button>
+
+            <!-- Ошибка валидации — скрыта по умолчанию -->
+            <div id="form-error" class="form-error hidden"></div>
+
+            <button type="submit" id="submit-btn" class="btn">Создать квиз</button>
+
+        </form>
+    </div>
+</div>
+
+<script>
+    const API = "";
+    async function loadQuizzes() {
+        const result = await fetch(`${API}/quizzes`);
+        const quizzes = await result.json();
+        const grid = document.getElementById("quiz-list");
+
+        if (quizzes.length == 0) {
+            grid.innerHTML = '<p class="empty">No quizzes yet</p>';
+            return;
+        }
+        
+        grid.innerHTML = quizzes.map(q => `
+                <div class="card">
+                    <h2>${q.title}</h2>
+                    <p>${q.description || ''}</p>
+                    <div class="card-meta">
+                        <span> ${q.author}</span>
+                        <span> ${q.question_count} вопросов</span>
+                    </div>
+                    <a href="play.html?quiz_id=${q.id}" class="btn">Играть</a>
+                </div>
+            `).join('');
+        
+    }
+
+
+    function openModal() {
+        document.getElementById('quiz-form').reset();
+        document.getElementById('questions-container').innerHTML = "";
+        qCounter = 0;
+        document.getElementById('modal-overlay').classList.remove('hidden');
+        addQuestion();
+        hideFormError();
+    }
+
+    function closeModal() {
+        document.getElementById('modal-overlay').classList.add('hidden');
+    }
+
+    function closeModalOutside(e) {
+        if (e.target === document.getElementById('modal-overlay')) closeModal();
+    }
+
+    let qCounter = 0;
+
+        function addQuestion() {
+            const qId = qCounter++;
+            const container = document.getElementById('questions-container');
+            const num = container.querySelectorAll('.question-card').length + 1;
+
+            const card = document.createElement('div');
+            card.className = 'question-card';
+            card.dataset.qid = qId;   // храним уникальный id в data-атрибуте
+
+            card.innerHTML = `
+                <div class="question-card-header">
+                    <span class="question-label">Вопрос ${num}</span>
+                    <button type="button" class="btn-ghost btn-danger"
+                            onclick="removeQuestion(this)">Удалить</button>
+                </div>
+                <input type="text" class="form-input q-text"
+                       placeholder="Текст вопроса" maxlength="500">
+                <div class="answers-list">
+                    ${makeAnswerHTML(qId, true)}
+                    ${makeAnswerHTML(qId, false)}
+                </div>
+                <button type="button" class="btn-add-answer"
+                        onclick="addAnswer(${qId})">+ Добавить вариант</button>
+            `;
+
+            container.appendChild(card);
+        }
+
+        // Возвращает HTML одной строки ответа
+        function makeAnswerHTML(qId, checked) {
+            return `
+                <div class="answer-row">
+                    <input type="radio" class="a-radio" name="correct-${qId}"
+                           ${checked ? 'checked' : ''}>
+                    <input type="text" class="form-input a-text"
+                           placeholder="Вариант ответа" maxlength="200">
+                    <button type="button" class="btn-ghost btn-danger"
+                            onclick="removeAnswer(this)">✕</button>
+                </div>
+            `;
+        }
+
+        function removeQuestion(btn) {
+            btn.closest('.question-card').remove();
+            // Пересчитываем «Вопрос N» у оставшихся карточек
+            document.querySelectorAll('.question-card').forEach((card, i) => {
+                card.querySelector('.question-label').textContent = `Вопрос ${i + 1}`;
+            });
+        }
+
+        function addAnswer(qId) {
+            const card = document.querySelector(`.question-card[data-qid="${qId}"]`);
+            const list = card.querySelector('.answers-list');
+            const addBtn = card.querySelector('.btn-add-answer');
+
+            if (list.querySelectorAll('.answer-row').length >= 4) return; // лимит схемы
+
+            list.insertAdjacentHTML('beforeend', makeAnswerHTML(qId, false));
+
+            // Скрываем кнопку когда достигли максимума
+            if (list.querySelectorAll('.answer-row').length >= 4) {
+                addBtn.classList.add('hidden');
+            }
+        }
+
+        function removeAnswer(btn) {
+            const row = btn.closest('.answer-row');
+            const list = row.closest('.answers-list');
+            const card = list.closest('.question-card');
+
+            if (list.querySelectorAll('.answer-row').length <= 2) return; // минимум 2
+
+            const wasChecked = row.querySelector('.a-radio').checked;
+            row.remove();
+
+            // Если удалили помеченный как «правильный» — отмечаем первый оставшийся
+            if (wasChecked) list.querySelector('.a-radio').checked = true;
+
+            // Кнопку «добавить» показываем снова (теперь есть место)
+            card.querySelector('.btn-add-answer').classList.remove('hidden');
+        }
+
+        async function submitQuiz(e) {
+            e.preventDefault();   // отменяем стандартную отправку формы браузером
+            hideFormError();
+
+
+            const title = document.getElementById('f-title').value.trim();
+            const description = document.getElementById('f-desc').value.trim();
+            const author = document.getElementById('f-author').value.trim();
+
+            if (title.length < 2) return showFormError('Название: минимум 2 символа');
+            if (author.length < 2) return showFormError('Автор: минимум 2 символа');
+
+
+            const questionCards = document.querySelectorAll('.question-card');
+            if (questionCards.length === 0) return showFormError('Добавь хотя бы один вопрос');
+
+            const questions = [];
+
+            for (let i = 0; i < questionCards.length; i++) {
+                const card = questionCards[i];
+                const text = card.querySelector('.q-text').value.trim();
+                if (!text) return showFormError(`Вопрос ${i + 1}: введи текст вопроса`);
+
+                const answers = [];
+                for (const row of card.querySelectorAll('.answer-row')) {
+                    const aText = row.querySelector('.a-text').value.trim();
+                    if (!aText) return showFormError(`Вопрос ${i + 1}: заполни все варианты ответов`);
+                    answers.push({
+                        text: aText,
+                        is_correct: row.querySelector('.a-radio').checked
+                    });
+                }
+
+                questions.push({ text, order: i, answers });
+            }
+
+            const submitBtn = document.getElementById('submit-btn');
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Создаём...';
+
+            try {
+                const res = await fetch(`${API}/quizzes`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title, description, author, questions })
+                });
+
+                if (!res.ok) {
+                    const err = await res.json();
+                    return showFormError(err.detail || 'Ошибка сервера');
+                }
+
+                closeModal();
+                loadQuizzes();   // обновляем грид — новый квиз появляется сразу
+
+            } catch {
+                showFormError('Не удалось подключиться к серверу');
+            } finally {
+                // Разблокируем кнопку в любом случае (success или error)
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Создать квиз';
+            }
+        }
+
+        function showFormError(msg) {
+            const el = document.getElementById('form-error');
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function hideFormError() {
+            document.getElementById('form-error').classList.add('hidden');
+        }
+
+        loadQuizzes();
+
+
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blooket — Результат</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <div class="result-card">
+        <h2 id="player-name">...</h2>
+        <div class="score" id="score">—</div>
+        <p class="score-label">очков</p>
+        <a href="index.html" class="btn">Играть ещё раз</a>
+    </div>
+
+    <script>
+        const API = '';
+
+        // Читаем session_id из URL: result.html?session_id=7
+        const params = new URLSearchParams(window.location.search);
+        const sessionId = params.get('session_id');
+
+        async function loadResult() {
+            const res = await fetch(`${API}/sessions/${sessionId}`);
+            const session = await res.json();
+
+            document.getElementById('player-name').textContent = session.player_name;
+            document.getElementById('score').textContent = session.score;
+            document.title = `${session.player_name} — ${session.score} очков`;
+        }
+
+        loadResult();
+    </script>
+</body>
+
+</html>

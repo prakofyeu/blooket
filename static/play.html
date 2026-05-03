@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blooket — Играть</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <!-- Экран 1: ввод имени. Виден сразу при открытии страницы. -->
+    <div id="name-screen" class="name-screen">
+        <h2 id="quiz-title-display">Загрузка...</h2>
+        <p>Введи своё имя чтобы начать</p>
+        <input type="text" id="player-name-input" placeholder="Твоё имя" maxlength="50">
+        <button class="btn" onclick="startGame()">Начать игру →</button>
+    </div>
+
+    <!-- Экран 2: вопросы. Скрыт до старта игры. -->
+    <div id="game-screen" class="game-screen hidden">
+        <div class="progress-bar">
+            <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <div class="question-num" id="question-num">Вопрос 1 из 5</div>
+        <div class="question-text" id="question-text"></div>
+        <div class="answers-grid" id="answers"></div>
+    </div>
+
+    <script>
+        const API = '';
+
+        // Читаем quiz_id из URL: play.html?quiz_id=3  →  quizId = 3
+        const params = new URLSearchParams(window.location.search);
+        const quizId = params.get('quiz_id');
+
+        // Состояние игры
+        let sessionId = null;
+        let questions = [];
+        let currentIndex = 0;
+        let answered = false;   // защита от двойного клика
+
+        // ─── Инициализация: грузим название квиза для экрана с именем ───
+        async function init() {
+            if (!quizId) {
+                document.getElementById('quiz-title-display').textContent = 'Квиз не найден';
+                return;
+            }
+            const res = await fetch(`${API}/quizzes/${quizId}`);
+            const quiz = await res.json();
+            document.getElementById('quiz-title-display').textContent = quiz.title;
+        }
+
+        // ─── Старт игры: создаём сессию и переходим к вопросам ───
+        async function startGame() {
+            const playerName = document.getElementById('player-name-input').value.trim();
+            if (playerName.length < 2) {
+                alert('Имя должно быть не короче 2 символов');
+                return;
+            }
+
+            // 1. Создаём сессию — получаем session_id
+            const sessionRes = await fetch(`${API}/quizzes/${quizId}/sessions`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ player_name: playerName })
+            });
+            const session = await sessionRes.json();
+            sessionId = session.id;
+
+            // 2. Загружаем вопросы (публичный эндпоинт — без правильных ответов)
+            const quizRes = await fetch(`${API}/quizzes/${quizId}`);
+            const quiz = await quizRes.json();
+            // Сортируем по полю order чтобы вопросы шли в нужном порядке
+            questions = quiz.questions.sort((a, b) => a.order - b.order);
+
+            // 3. Переключаем экраны
+            document.getElementById('name-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+
+            loadQuestion(0);
+        }
+
+        // ─── Отрисовка одного вопроса ───
+        function loadQuestion(index) {
+            answered = false;
+            const q = questions[index];
+            const colors = ['btn-a', 'btn-b', 'btn-c', 'btn-d'];
+
+            // Прогресс-бар: заполнен на X% = сколько вопросов УЖЕ ответили
+            const pct = (index / questions.length) * 100;
+            document.getElementById('progress-fill').style.width = `${pct}%`;
+            document.getElementById('question-num').textContent =
+                `Вопрос ${index + 1} из ${questions.length}`;
+            document.getElementById('question-text').textContent = q.text;
+
+            // Строим кнопки ответов. data-id хранит id ответа для проверки позже.
+            document.getElementById('answers').innerHTML = q.answers.map((a, i) => `
+                <button
+                    class="answer-btn ${colors[i]}"
+                    data-id="${a.id}"
+                    onclick="submitAnswer(${a.id})"
+                >
+                    ${a.text}
+                </button>
+            `).join('');
+        }
+
+        // ─── Отправка ответа и показ результата ───
+        async function submitAnswer(answerId) {
+            // Если уже ответили на этот вопрос — игнорируем повторный клик
+            if (answered) return;
+            answered = true;
+
+            const q = questions[currentIndex];
+
+            // Отправляем ответ на сервер
+            const res = await fetch(`${API}/sessions/${sessionId}/answer`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ question_id: q.id, answer_id: answerId })
+            });
+            const result = await res.json();
+            // result = { correct: bool, correct_answer_id: int, points_earned: int }
+
+            // Подсвечиваем кнопки
+            document.querySelectorAll('.answer-btn').forEach(btn => {
+                btn.disabled = true;
+                const btnId = parseInt(btn.dataset.id);
+
+                if (btnId === result.correct_answer_id) {
+                    // Правильный ответ — всегда зелёный
+                    btn.classList.add('correct');
+                } else if (btnId === answerId && !result.correct) {
+                    // Наш выбор оказался неверным — красный
+                    btn.classList.add('wrong');
+                } else {
+                    // Остальные варианты — приглушаем
+                    btn.classList.add('disabled-neutral');
+                }
+            });
+
+            // Через 1.5 секунды переходим к следующему вопросу или к результату
+            setTimeout(() => {
+                currentIndex++;
+                if (currentIndex < questions.length) {
+                    loadQuestion(currentIndex);
+                } else {
+                    window.location.href = `result.html?session_id=${sessionId}`;
+                }
+            }, 1500);
+        }
+
+        init();
+    </script>
+</body>
+
+</html>
